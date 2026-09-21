@@ -1,0 +1,18 @@
+*.iml
+.gradle/
+.idea/
+local.properties
+.DS_Store
+/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.ap_
+*.aab
+
+# 앱 모듈 빌드 산출물
+app/build/
+
+# 디바이스에서 pull 받은 CSV 데이터 (빌드 산출물 아님, 개인 로컬 데이터)
+pulled_csv/
