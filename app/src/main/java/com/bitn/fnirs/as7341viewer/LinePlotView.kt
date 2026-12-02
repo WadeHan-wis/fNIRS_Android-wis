@@ -15,20 +15,13 @@ class LinePlotView @JvmOverloads constructor(
 ) : View(context, attrs) {
     private val series = LinkedHashMap<String, MutableList<Float>>()
     private val maxPoints = 300
-    private val axisPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; strokeWidth = 2f; textSize = 22f }
-    private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(218, 218, 218); strokeWidth = 1f }
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(30, 30, 30); textSize = 24f }
-    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; style = Paint.Style.STROKE; strokeWidth = 2f }
+    private val axisPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.TEXT_DIM; strokeWidth = 2f; textSize = 22f }
+    private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.BORDER; strokeWidth = 1f }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.TEXT; textSize = 24f }
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.BORDER; style = Paint.Style.STROKE; strokeWidth = 2f }
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f }
     private val legendPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 24f; typeface = Typeface.DEFAULT_BOLD }
-    private val palette = intArrayOf(
-        Color.rgb(0, 68, 170),
-        Color.rgb(190, 90, 0),
-        Color.rgb(10, 95, 56),
-        Color.rgb(120, 50, 160),
-        Color.rgb(155, 28, 28),
-        Color.rgb(30, 58, 138)
-    )
+    private val palette = Palette.SERIES
 
     fun setSeriesNames(names: List<String>) {
         series.clear()
@@ -52,7 +45,7 @@ class LinePlotView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(Color.WHITE)
+        canvas.drawColor(Palette.SURFACE_2)
         val left = 62f
         val top = 20f
         val right = width - 18f
