@@ -42,11 +42,14 @@ class SessionCsv private constructor(
         val patientNo: String,
         var deviceId: String,
         var cfg: Protocol.MeasureConfig,
+        var fwVersion: String = "",   // 측정 디바이스 FW 버전 (VERSION 특성 되읽기, 예: 1.0.8)
+        var notes: String = "",       // 특이사항 (부착 위치·자세·수면 시작 시각 등, 기록 중 수정 가능)
     ) {
         fun toJson(): String = JSONObject().apply {
             put("baseName", baseName); put("patientNo", patientNo); put("deviceId", deviceId)
             put("integrationMs", cfg.integrationMs); put("led1", cfg.led1); put("led2", cfg.led2); put("led3", cfg.led3)
             put("cycleMs", cfg.cyclePeriodMs); put("activeMs", cfg.activeWindowMs)
+            put("fwVersion", fwVersion); put("notes", notes)
         }.toString()
 
         companion object {
@@ -57,6 +60,7 @@ class SessionCsv private constructor(
                         it.getInt("integrationMs"), it.getInt("led1"), it.getInt("led2"), it.getInt("led3"),
                         it.getInt("cycleMs"), it.getInt("activeMs"),
                     ),
+                    it.optString("fwVersion", ""), it.optString("notes", ""),
                 )
             }
         }
@@ -123,6 +127,13 @@ class SessionCsv private constructor(
         File(dir, META).writeText(meta.toJson())
     }
 
+    /** FW 버전·특이사항이 바뀌면 호출 — null 인 항목은 그대로 둔다. 종료(finalize) 때 CSV 헤더에 들어간다. */
+    fun updateInfo(fwVersion: String? = null, notes: String? = null) {
+        if (!fwVersion.isNullOrEmpty()) meta.fwVersion = fwVersion
+        if (notes != null) meta.notes = notes
+        File(dir, META).writeText(meta.toJson())
+    }
+
     fun flush() { data.flush(); events.flush() }
 
     /** flush 는 OS 캐시까지만 보낸다 — 갑자기 전원이 꺼져도 남도록 주기적으로(30초) 디스크에 동기화 */
@@ -158,9 +169,15 @@ class SessionCsv private constructor(
 
         fun safe(name: String): String = name.trim().replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_").ifEmpty { "unknown" }
 
+        /** 특이사항 한 칸: 줄바꿈은 " / "로 바꾸고, 쉼표·따옴표가 있으면 CSV 규칙대로 큰따옴표로 감싼다(헤더 줄 수 유지). */
+        private fun csvField(s: String): String {
+            val one = s.trim().replace(Regex("\\s*[\\r\\n]+\\s*"), " / ")
+            return if (one.any { it == ',' || it == '"' }) "\"" + one.replace("\"", "\"\"") + "\"" else one
+        }
+
         fun start(
             ctx: Context, tick: AppTick, name: String, patientNo: String, start: Date,
-            deviceId: String, cfg: Protocol.MeasureConfig,
+            deviceId: String, cfg: Protocol.MeasureConfig, fwVersion: String = "", notes: String = "",
         ): SessionCsv {
             val pno = safe(patientNo)
             val base = "${SimpleDateFormat("yyyyMMdd", Locale.US).format(start)}_${safe(name)}_$pno"
@@ -175,7 +192,7 @@ class SessionCsv private constructor(
                 if (baseName !in pendingNames && !exists(ctx, pno, "$baseName.csv")) break
                 n++
             }
-            val meta = Meta(baseName, pno, deviceId, cfg)
+            val meta = Meta(baseName, pno, deviceId, cfg, fwVersion, notes)
             File(dir, META).writeText(meta.toJson())
             return SessionCsv(dir, meta, tick)
         }
@@ -199,17 +216,20 @@ class SessionCsv private constructor(
 
         private fun finalizeDir(ctx: Context, dir: File, meta: Meta): String {
             val cfg = meta.cfg
+            // 헤더 10줄(열 이름 줄 제외): 12/04 FW 버전·특이사항 2줄 추가. 분석 스크립트는 'time_s'로 시작하는 줄을 찾아 읽는다.
             val header = buildString {
                 append("device id,${meta.deviceId}$LF")
+                append("firmware version,${meta.fwVersion.ifEmpty { "unknown" }}$LF")
                 append("Settings basis,Values shown are the final settings$LF")
                 append("640nm LED,${cfg.led1}%$LF")
                 append("680nm LED,${cfg.led2}%$LF")
                 append("980nm LED,${cfg.led3}%$LF")
-                // FW v1.0.7 의미로 라벨을 바꿨다(헤더 줄 수 8줄은 그대로 — 분석 스크립트가 skiprows=8). 값은 기기 되읽기 기준.
+                // FW v1.0.7 의미로 라벨을 바꿨다. 값은 기기 되읽기 기준.
                 // 적분 = Active (LED는 이 동안만 켜짐), Cycle = 640/680/980(+dark) 전체 주기.
                 append("Light Integration time (per LED),${cfg.activeWindowMs} ms$LF")
                 append("Measurement cycle period (all 3 LEDs + dark),${cfg.cyclePeriodMs} ms$LF")
                 append("Active window (= integration per LED),${cfg.activeWindowMs} ms$LF")
+                append("notes,${csvField(meta.notes)}$LF")
                 append(COLUMNS.joinToString(",") + LF)
             }
             var baseName = meta.baseName

@@ -166,6 +166,7 @@ class MainActivity : Activity() {
     private lateinit var appliedText: TextView
     private lateinit var nameEdit: EditText
     private lateinit var pnoEdit: EditText
+    private lateinit var notesEdit: EditText      // 특이사항 — CSV 헤더 notes 줄 (기록 중 수정 가능)
     private lateinit var recordButton: Button
     private lateinit var recordPanel: LinearLayout
     private lateinit var elapsedText: TextView
@@ -460,6 +461,27 @@ class MainActivity : Activity() {
         idRow.addView(pnoEdit, ui.lp(0, -2, 1f))
         card.addView(idRow, ui.lp(top = 8))
         card.addView(ui.text("파일명: YYYYMMDD_이름_환자번호.csv (Documents/fnirs_rawdata/환자번호/)", 11f, Palette.TEXT_DIM), ui.lp(top = 6))
+
+        card.addView(ui.label("특이사항"), ui.lp(top = 14))
+        notesEdit = ui.input("부착 위치, 자세, 수면 시작 시각 등").apply {
+            setSingleLine(false)
+            minLines = 2
+            maxLines = 4
+            gravity = Gravity.TOP or Gravity.START
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setText(prefs().getString("notes", ""))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    val t = s?.toString() ?: ""
+                    prefs().edit().putString("notes", t).apply()
+                    csv?.updateInfo(notes = t)      // 기록 중 수정도 종료 시 CSV 헤더에 반영
+                }
+            })
+        }
+        card.addView(notesEdit, ui.lp(top = 8))
+        card.addView(ui.text("CSV 헤더(notes)에 함께 저장됩니다. 기록 중에도 고칠 수 있고, 마지막 내용이 남습니다.", 11f, Palette.TEXT_DIM), ui.lp(top = 6))
 
         recordButton = ui.button("●  기록 시작") { if (csv == null) startRecording() else confirmStop() }
         card.addView(recordButton, ui.lp(top = 16, h = ui.dp(56)))
@@ -964,7 +986,8 @@ class MainActivity : Activity() {
         prefs().edit().putString("name", name).putString("pno", pno).apply()
         merger.flushAll()            // 기록 시작 전에 걸려 있던 행은 버림 (CSV는 시작 이후 데이터만)
         try {
-            csv = SessionCsv.start(this, tick, name, pno, Date(), device?.address ?: "", appliedConfig ?: uiConfig)
+            csv = SessionCsv.start(this, tick, name, pno, Date(), device?.address ?: "", appliedConfig ?: uiConfig,
+                fwVersion = version?.fwText ?: "", notes = notesEdit.text.toString())
         } catch (e: Exception) {
             setStatus("기록 시작 실패: ${e.message}")
             return
@@ -1482,6 +1505,7 @@ class MainActivity : Activity() {
                 version = ver
                 if (ver != null && ver.protocol == Protocol.VERSION) {
                     protoCheck = Check.OK
+                    csv?.updateInfo(fwVersion = ver.fwText)   // 기록 중 재연결 등으로 다시 읽은 경우
                     setStatus("프로토콜 v${ver.protocol} · FW ${ver.fwText} (raw ${ver.fw})")
                 } else {
                     protoCheck = Check.FAIL
